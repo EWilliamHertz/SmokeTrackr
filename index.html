@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmokeTrackr</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- PapaParse for CSV Importing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    
+    <!-- Icons (Lucide) -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+    <!-- Web App Manifest (Data URI) -->
+    <link rel="manifest" href='data:application/json,{"name":"SmokeTrackr","short_name":"SmokeTrackr","start_url":".","display":"standalone","background_color":"#121212","theme_color":"#007bff","description":"Track smoking consumption and inventory.","icons":[{"src":"https://placehold.co/192x192/007bff/ffffff?text=ST&font=inter","sizes":"192x192","type":"image/png"},{"src":"https://placehold.co/512x512/007bff/ffffff?text=SmokeTrackr&font=inter","sizes":"512x512","type":"image/png"}]}'>
+    <meta name="theme-color" content="#007bff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SmokeTrackr">
+
+    <style>
+        /* Base dark theme */
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            font-family: 'Inter', sans-serif;
+            overscroll-behavior: none;
+        }
+        
+        /* Inter font from Google Fonts */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        /* Custom dark theme component colors */
+        .bg-gray-800-dark { background-color: #1e1e1e; }
+        .bg-gray-700-dark { background-color: #2c2c2c; }
+        .border-gray-600-dark { border-color: #444; }
+        .text-gray-300-dark { color: #b0b0b0; }
+        .text-gray-100-dark { color: #f1f1f1; }
+        .accent-color { color: #007bff; }
+        .bg-accent { background-color: #007bff; }
+        .border-accent { border-color: #007bff; }
+
+        /* Page transition */
+        .page {
+            display: none;
+            animation: fadeIn 0.3s;
+        }
+        .page.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Form elements */
+        input, select {
+            background-color: #2c2c2c;
+            border: 1px solid #444;
+            color: #f1f1f1;
+            border-radius: 0.5rem; /* 8px */
+            padding: 0.75rem; /* 12px */
+            width: 100%;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 0 2px #007bff;
+        }
+        
+        /* Custom file input */
+        input[type="file"]::file-selector-button {
+            background-color: #007bff;
+            color: #ffffff;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.25rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        input[type="file"]::file-selector-button:hover {
+            background-color: #0056b3;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.7);
+        }
+        .modal-content {
+            background-color: #1e1e1e;
+            margin: 15% auto;
+            padding: 1.5rem;
+            border: 1px solid #444;
+            width: 90%;
+            max-width: 500px;
+            border-radius: 0.5rem;
+        }
+        .modal-close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="bg-gray-800-dark text-gray-100-dark flex flex-col h-screen">
+
+    <!-- Main Content Area -->
+    <main class="flex-1 overflow-y-auto p-4 pb-20">
+        
+        <!-- Dashboard Page -->
+        <div id="page-dashboard" class="page active">
+            <h1 class="text-3xl font-bold mb-6">Dashboard</h1>
+            
+            <!-- Financial Summary -->
+            <div class="bg-gray-700-dark rounded-lg p-4 mb-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 border-b border-gray-600-dark pb-2">Financial Summary</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Monthly Budget</div>
+                        <div id="dash-budget" class="text-2xl font-bold">...</div>
+                    </div>
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Total Spent (Month)</div>
+                        <div id="dash-spent" class="text-2xl font-bold text-red-400">...</div>
+                    </div>
+                    <div class="col-span-2">
+                        <div class="text-sm text-gray-300-dark">Remaining Budget</div>
+                        <div id="dash-remaining" class="text-2xl font-bold text-green-400">...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Consumption Statistics -->
+            <div class="bg-gray-700-dark rounded-lg p-4 mb-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 border-b border-gray-600-dark pb-2">Consumption (All Time)</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Total Items</div>
+                        <div id="dash-total-smoked" class="text-xl font-bold">...</div>
+                    </div>
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Cigars</div>
+                        <div id="dash-cigars-smoked" class="text-xl font-bold">...</div>
+                    </div>
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Cigarillos</div>
+                        <div id="dash-cigarillos-smoked" class="text-xl font-bold">...</div>
+                    </div>
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Cigarettes</div>
+                        <div id="dash-cigarettes-smoked" class="text-xl font-bold">...</div>
+                    </div>
+                    <div>
+                        <div class="text-sm text-gray-300-dark">Snus</div>
+                        <div id="dash-snus-smoked" class="text-xl font-bold">...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Quick Log -->
+            <div class="bg-gray-700-dark rounded-lg p-4 mb-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4">Quick Log Consumption</h2>
+                <div class="space-y-4">
+                    <select id="quick-log-product" class="w-full">
+                        <option value="">Select product...</option>
+                        <!-- Options will be populated by JS -->
+                    </select>
+                    <div class="flex gap-4">
+                        <input type="number" id="quick-log-quantity" placeholder="Quantity" value="1" class="w-1/2">
+                        <button id="quick-log-button" class="w-1/2 bg-accent text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-blue-600 transition-colors">Log</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inventory Page -->
+        <div id="page-inventory" class="page">
+            <h1 class="text-3xl font-bold mb-6">Inventory</h1>
+            <button id="add-product-button" class="w-full bg-accent text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-blue-600 transition-colors mb-6">Add New Product</button>
+            <div id="inventory-list" class="space-y-4">
+                <!-- Inventory items will be populated by JS -->
+                <!-- Example item:
+                <div class="bg-gray-700-dark rounded-lg p-4 shadow-lg">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="text-lg font-bold">Product Name</div>
+                            <div class="text-sm text-gray-300-dark">Type | Flavor</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-2xl font-bold">10</div>
+                            <div class="text-sm text-gray-300-dark">in stock</div>
+                        </div>
+                    </div>
+                </div>
+                -->
+            </div>
+        </div>
+
+        <!-- Purchases Page -->
+        <div id="page-purchases" class="page">
+            <h1 class="text-3xl font-bold mb-6">Purchase Log</h1>
+            <button id="add-purchase-button" class="w-full bg-accent text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-blue-600 transition-colors mb-6">Add New Purchase</button>
+            <div id="purchase-list" class="space-y-4">
+                <!-- Purchase log will be populated by JS -->
+            </div>
+        </div>
+
+        <!-- Settings Page -->
+        <div id="page-settings" class="page">
+            <h1 class="text-3xl font-bold mb-6">Settings</h1>
+            
+            <!-- User ID -->
+            <div class="bg-gray-700-dark rounded-lg p-4 mb-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4">User Info</h2>
+                <label for="user-id" class="block text-sm font-medium text-gray-300-dark">User ID</label>
+                <input type="text" id="user-id" readonly class="mt-1 bg-gray-800-dark text-gray-400">
+                <p class="text-xs text-gray-400 mt-1">This is your unique ID for data storage.</p>
+            </div>
+
+            <!-- Budget -->
+            <div class="bg-gray-700-dark rounded-lg p-4 mb-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4">Budget</h2>
+                <label for="monthly-budget" class="block text-sm font-medium text-gray-300-dark">Monthly Budget (SEK)</label>
+                <input type="number" id="monthly-budget" placeholder="e.g., 500" class="mt-1">
+                <button id="save-settings-button" class="w-full bg-accent text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-blue-600 transition-colors mt-4">Save Settings</button>
+            </div>
+
+            <!-- Import Data -->
+            <div class="bg-gray-700-dark rounded-lg p-4 mb-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4">Import Data</h2>
+                <p class="text-sm text-gray-300-dark mb-4">Import your existing data from CSV files. This will add to, not overwrite, your data.</p>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label for="import-inventory" class="block text-sm font-medium text-gray-300-dark mb-1">Import Inventory (from Inventory.csv)</label>
+                        <input type="file" id="import-inventory" accept=".csv">
+                        <button id="import-inventory-button" class="w-full bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-500 transition-colors mt-2">Import Products</button>
+                    </div>
+                    <div>
+                        <label for="import-purchases" class="block text-sm font-medium text-gray-300-dark mb-1">Import Purchases (from Purchase Log.csv)</label>
+                        <input type="file" id="import-purchases" accept=".csv">
+                        <button id="import-purchases-button" class="w-full bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-500 transition-colors mt-2">Import Purchases</Lbutton>
+                    </div>
+                    <div>
+                        <label for="import-consumption" class="block text-sm font-medium text-gray-300-dark mb-1">Import Consumption (from Consumption.csv)</label>
+                        <input type="file" id="import-consumption" accept=".csv">
+                        <button id="import-consumption-button" class="w-full bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-500 transition-colors mt-2">Import Consumption</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-gray-700-dark border-t border-gray-600-dark shadow-lg">
+        <div class="flex justify-around max-w-md mx-auto">
+            <button data-page="dashboard" class="nav-button flex-1 p-3 text-center transition-colors border-t-4 border-accent accent-color">
+                <i data-lucide="layout-dashboard" class="mx-auto mb-1"></i>
+                <span class="text-xs block">Dashboard</span>
+            </button>
+            <button data-page="inventory" class="nav-button flex-1 p-3 text-center transition-colors border-t-4 border-transparent text-gray-300-dark hover:text-white">
+                <i data-lucide="archive" class="mx-auto mb-1"></i>
+                <span class="text-xs block">Inventory</span>
+            </button>
+            <button data-page="purchases" class="nav-button flex-1 p-3 text-center transition-colors border-t-4 border-transparent text-gray-300-dark hover:text-white">
+                <i data-lucide="shopping-cart" class="mx-auto mb-1"></i>
+                <span class="text-xs block">Purchases</span>
+            </button>
+            <button data-page="settings" class="nav-button flex-1 p-3 text-center transition-colors border-t-4 border-transparent text-gray-300-dark hover:text-white">
+                <i data-lucide="settings" class="mx-auto mb-1"></i>
+                <span class="text-xs block">Settings</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Modal for "Add Product" -->
+    <div id="add-product-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close" data-modal="add-product-modal">&times;</span>
+            <h2 class="text-xl font-semibold mb-4">Add New Product</h2>
+            <form id="add-product-form" class="space-y-4">
+                <input type="text" id="product-name" placeholder="Product Name" required>
+                <select id="product-type" required>
+                    <option value="" disabled selected>Select Type</option>
+                    <option value="Cigar">Cigar</option>
+                    <option value="Cigarillo">Cigarillo</option>
+                    <option value="Cigarette">Cigarette</option>
+                    <option value="Snus">Snus</option>
+                    <option value="Other">Other</option>
+                </select>
+                <input type="text" id="product-flavor" placeholder="Flavor/Detail (Optional)">
+                <input type="number" id="product-stock" placeholder="Initial Stock (e.g., 0)" step="any" required>
+                <input type="number" id="product-cost" placeholder="Avg. Cost Per Item (e.g., 9.80)" step="any" required>
+                <button type="submit" class="w-full bg-accent text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-blue-600 transition-colors">Add Product</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal for "Add Purchase" -->
+    <div id="add-purchase-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close" data-modal="add-purchase-modal">&times;</span>
+            <h2 class="text-xl font-semibold mb-4">Add New Purchase</h2>
+            <form id="add-purchase-form" class="space-y-4">
+                <select id="purchase-product" required>
+                    <option value="" disabled selected>Select Product</option>
+                    <!-- Options populated by JS -->
+                </select>
+                <input type="date" id="purchase-date" required>
+                <input type="number" id="purchase-quantity" placeholder="Quantity" step="any" required>
+                <input type="number" id="purchase-price" placeholder="Price Per Item (e.g., 9.80)" step="any" required>
+                <button type="submit" class="w-full bg-accent text-white font-bold py-3 px-4 rounded-lg shadow-md hover:bg-blue-600 transition-colors">Add Purchase</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Custom Alert/Toast Message -->
+    <div id="toast-message" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg transition-all">
+        Message
+    </div>
+
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        // --- FIREBASE IMPORTS ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, setLogLevel
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, getDoc, setDoc, addDoc, updateDoc,
+            collection, query, onSnapshot, where, getDocs, writeBatch, Timestamp, serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- FIREBASE CONFIG (from environment) ---
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // --- FIREBASE APP STATE ---
+        let app, auth, db, userId;
+        let products = [];
+        let purchases = [];
+        let consumptions = [];
+        let settings = { monthlyBudget: 500 }; // Default
+        
+        let productsUnsubscribe = () => {};
+        let purchasesUnsubscribe = () => {};
+        let consumptionUnsubscribe = () => {};
+        let settingsUnsubscribe = () => {};
+        
+        // --- COLLECTION PATHS ---
+        const getPrivateCollectionPath = (collectionName) => `artifacts/${appId}/users/${userId}/${collectionName}`;
+
+        // --- UI ELEMENTS ---
+        const pages = document.querySelectorAll('.page');
+        const navButtons = document.querySelectorAll('.nav-button');
+        const toast = document.getElementById('toast-message');
+
+        // --- HELPER FUNCTIONS ---
+        
+        /**
+         * Shows a toast message
+         * @param {string} message - The message to display
+         * @param {boolean} [isError=false] - If true, show error styling
+         */
+        function showToast(message, isError = false) {
+            toast.textContent = message;
+            toast.classList.remove('hidden', 'bg-green-500', 'bg-red-500');
+            toast.classList.add(isError ? 'bg-red-500' : 'bg-green-500');
+            toast.classList.add('opacity-100');
+            
+            setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('opacity-100');
+            }, 3000);
+        }
+
+        /**
+         * Formats currency
+         * @param {number} value - The number to format
+         * @returns {string} - Formatted currency string
+         */
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK' }).format(value || 0);
+        }
+        
+        /**
+         * Formats a number
+         * @param {number} value - The number to format
+         * @returns {string} - Formatted number string
+         */
+        function formatNumber(value) {
+            return (value || 0).toLocaleString('sv-SE', { maximumFractionDigits: 2 });
+        }
+        
+        /**
+         * Opens a modal
+         * @param {string} modalId - The ID of the modal to open
+         */
+        function openModal(modalId) {
+            document.getElementById(modalId).style.display = 'block';
+        }
+        
+        /**
+         * Closes a modal
+         * @param {string} modalId - The ID of the modal to close
+         */
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        /**
+         * Changes the active page
+         * @param {string} pageId - The ID of the page to show
+         */
+        function navigateTo(pageId) {
+            pages.forEach(page => {
+                page.classList.toggle('active', page.id === `page-${pageId}`);
+            });
+            navButtons.forEach(button => {
+                const isCurrent = button.dataset.page === pageId;
+                button.classList.toggle('border-accent', isCurrent);
+                button.classList.toggle('accent-color', isCurrent);
+                button.classList.toggle('border-transparent', !isCurrent);
+                button.classList.toggle('text-gray-300-dark', !isCurrent);
+            });
+        }
+        
+        /**
+         * Gets a product by its ID
+         * @param {string} id - The product's Firestore ID
+         * @returns {object|null} - The product object or null
+         */
+        function getProductById(id) {
+            return products.find(p => p.id === id) || null;
+        }
+
+        /**
+         * Gets a product by its Name (case-insensitive)
+         * @param {string} name - The product's name
+         * @returns {object|null} - The product object or null
+         */
+        function getProductByName(name) {
+            const lowerName = name.toLowerCase();
+            return products.find(p => p.name.toLowerCase() === lowerName) || null;
+        }
+        
+        /**
+         * Populates select dropdowns with product options
+         */
+        function updateProductSelects() {
+            const selects = [
+                document.getElementById('quick-log-product'),
+                document.getElementById('purchase-product')
+            ];
+            
+            // Sort products by name
+            const sortedProducts = [...products].sort((a, b) => a.name.localeCompare(b.name));
+            
+            selects.forEach(select => {
+                if (!select) return;
+                const currentValue = select.value;
+                select.innerHTML = `<option value="" disabled ${currentValue === "" ? 'selected' : ''}>Select product...</option>`;
+                sortedProducts.forEach(product => {
+                    const option = document.createElement('option');
+                    option.value = product.id;
+                    option.textContent = product.name;
+                    if (product.id === currentValue) {
+                        option.selected = true;
+                    }
+                    select.appendChild(option);
+                });
+            });
+        }
+        
+        // --- DATA RENDERING FUNCTIONS ---
+        
+        /**
+         * Renders the dashboard with current data
+         */
+        function renderDashboard() {
+            if (!document.getElementById('page-dashboard').classList.contains('active')) {
+                return; // Don't update if not visible
+            }
+            
+            const now = new Date();
+            const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            const firstDayTimestamp = Timestamp.fromDate(firstDayOfMonth);
+
+            // 1. Financial Summary
+            const spentThisMonth = purchases
+                .filter(p => p.purchaseDate.toMillis() >= firstDayTimestamp.toMillis())
+                .reduce((sum, p) => sum + p.totalCost, 0);
+            
+            const remainingBudget = settings.monthlyBudget - spentThisMonth;
+            
+            document.getElementById('dash-budget').textContent = formatCurrency(settings.monthlyBudget);
+            document.getElementById('dash-spent').textContent = formatCurrency(spentThisMonth);
+            document.getElementById('dash-remaining').textContent = formatCurrency(remainingBudget);
+            document.getElementById('dash-remaining').classList.toggle('text-red-400', remainingBudget < 0);
+            document.getElementById('dash-remaining').classList.toggle('text-green-400', remainingBudget >= 0);
+
+            // 2. Consumption Statistics
+            let totalSmoked = 0;
+            let cigarsSmoked = 0;
+            let cigarillosSmoked = 0;
+            let cigarettesSmoked = 0;
+            let snusSmoked = 0;
+
+            consumptions.forEach(c => {
+                const product = getProductById(c.productId);
+                totalSmoked += c.quantity;
+                if (product) {
+                    switch(product.type.toLowerCase()) {
+                        case 'cigar': cigarsSmoked += c.quantity; break;
+                        case 'cigarillo': cigarillosSmoked += c.quantity; break;
+                        case 'cigarette': cigarettesSmoked += c.quantity; break;
+                        case 'snus': snusSmoked += c.quantity; break;
+                    }
+                }
+            });
+
+            document.getElementById('dash-total-smoked').textContent = formatNumber(totalSmoked);
+            document.getElementById('dash-cigars-smoked').textContent = formatNumber(cigarsSmoked);
+            document.getElementById('dash-cigarillos-smoked').textContent = formatNumber(cigarillosSmoked);
+            document.getElementById('dash-cigarettes-smoked').textContent = formatNumber(cigarettesSmoked);
+            document.getElementById('dash-snus-smoked').textContent = formatNumber(snusSmoked);
+        }
+
+        /**
+         * Renders the inventory list
+         */
+        function renderInventory() {
+            const list = document.getElementById('inventory-list');
+            if (!list) return;
+            
+            list.innerHTML = ''; // Clear list
+            if (products.length === 0) {
+                list.innerHTML = '<p class="text-gray-300-dark text-center">No products in inventory. Add one or import data.</p>';
+                return;
+            }
+            
+            const sortedProducts = [...products].sort((a, b) => a.name.localeCompare(b.name));
+            
+            sortedProducts.forEach(product => {
+                const item = document.createElement('div');
+                item.className = 'bg-gray-700-dark rounded-lg p-4 shadow-lg';
+                item.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="text-lg font-bold">${product.name}</div>
+                            <div class="text-sm text-gray-300-dark">${product.type} ${product.flavor ? `| ${product.flavor}` : ''}</div>
+                            <div class="text-sm text-gray-400 mt-1">${formatCurrency(product.avgCost)} / item</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-2xl font-bold">${formatNumber(product.stock)}</div>
+                            <div class="text-sm text-gray-300-dark">in stock</div>
+                        </div>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+        
+        /**
+         * Renders the purchase log
+         */
+        function renderPurchaseLog() {
+            const list = document.getElementById('purchase-list');
+            if (!list) return;
+            
+            list.innerHTML = ''; // Clear list
+            if (purchases.length === 0) {
+                list.innerHTML = '<p class="text-gray-300-dark text-center">No purchases logged. Add one or import data.</p>';
+                return;
+            }
+            
+            const sortedPurchases = [...purchases].sort((a, b) => b.purchaseDate.toMillis() - a.purchaseDate.toMillis());
+            
+            sortedPurchases.forEach(purchase => {
+                const product = getProductById(purchase.productId);
+                const productName = product ? product.name : 'Unknown Product';
+                const purchaseDate = purchase.purchaseDate.toDate();
+                const dateString = purchaseDate.toLocaleDateString('sv-SE');
+
+                const item = document.createElement('div');
+                item.className = 'bg-gray-700-dark rounded-lg p-4 shadow-lg';
+                item.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="text-lg font-bold">${productName}</div>
+                            <div class="text-sm text-gray-300-dark">${dateString}</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-lg font-bold">${formatCurrency(purchase.totalCost)}</div>
+                            <div class="text-sm text-gray-300-dark">${formatNumber(purchase.quantity)} @ ${formatCurrency(purchase.pricePerItem)}</div>
+                        </div>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+        
+        /**
+         * Renders the settings page
+         */
+        function renderSettings() {
+            document.getElementById('monthly-budget').value = settings.monthlyBudget;
+            document.getElementById('user-id').value = userId;
+        }
+
+        // --- FIRESTORE DATA HANDLERS ---
+        
+        /**
+         * Saves settings to Firestore
+         */
+        async function saveSettings() {
+            const budget = parseFloat(document.getElementById('monthly-budget').value);
+            if (isNaN(budget) || budget < 0) {
+                showToast("Invalid budget amount.", true);
+                return;
+            }
+            
+            try {
+                const settingsRef = doc(db, getPrivateCollectionPath('settings'), 'userSettings');
+                await setDoc(settingsRef, { monthlyBudget: budget, currency: 'SEK' }, { merge: true });
+                showToast("Settings saved!");
+            } catch (error) {
+                console.error("Error saving settings: ", error);
+                showToast("Error saving settings.", true);
+            }
+        }
+        
+        /**
+         * Adds a new product to Firestore
+         * @param {object} productData - Product data from form
+         */
+        async function addProduct(productData) {
+            try {
+                await addDoc(collection(db, getPrivateCollectionPath('products')), productData);
+                showToast("Product added successfully!");
+                return true;
+            } catch (error) {
+                console.error("Error adding product: ", error);
+                showToast("Error adding product.", true);
+                return false;
+            }
+        }
+        
+        /**
+         * Adds a new purchase to Firestore and updates product stock/cost
+         * @param {object} purchaseData - Purchase data from form
+         */
+        async function addPurchase(purchaseData) {
+            try {
+                // 1. Get the product to update
+                const product = getProductById(purchaseData.productId);
+                if (!product) {
+                    throw new Error("Product not found!");
+                }
+                
+                const productRef = doc(db, getPrivateCollectionPath('products'), product.id);
+
+                // 2. Calculate new average cost and stock
+                const oldTotalValue = product.avgCost * product.stock;
+                const purchaseValue = purchaseData.pricePerItem * purchaseData.quantity;
+                const newStock = product.stock + purchaseData.quantity;
+                const newAvgCost = (oldTotalValue + purchaseValue) / newStock;
+
+                // 3. Create batch write
+                const batch = writeBatch(db);
+                
+                // 3a. Add the purchase doc
+                const purchaseRef = doc(collection(db, getPrivateCollectionPath('purchases')));
+                batch.set(purchaseRef, {
+                    ...purchaseData,
+                    totalCost: purchaseData.pricePerItem * purchaseData.quantity,
+                    purchaseDate: Timestamp.fromDate(new Date(purchaseData.purchaseDate))
+                });
+                
+                // 3b. Update the product doc
+                batch.update(productRef, {
+                    stock: newStock,
+                    avgCost: newAvgCost
+                });
+                
+                // 4. Commit batch
+                await batch.commit();
+                
+                showToast("Purchase added successfully!");
+                return true;
+                
+            } catch (error) {
+                console.error("Error adding purchase: ", error);
+                showToast(`Error adding purchase: ${error.message}`, true);
+                return false;
+            }
+        }
+        
+        /**
+         * Adds a new consumption log and updates product stock
+         * @param {object} logData - Consumption data (productId, quantity)
+         */
+        async function logConsumption(logData) {
+            try {
+                // 1. Get the product
+                const product = getProductById(logData.productId);
+                if (!product) throw new Error("Product not found!");
+                if (product.stock < logData.quantity) throw new Error("Not enough stock!");
+                
+                const productRef = doc(db, getPrivateCollectionPath('products'), product.id);
+                
+                // 2. Create batch write
+                const batch = writeBatch(db);
+                
+                // 2a. Add consumption doc
+                const consumptionRef = doc(collection(db, getPrivateCollectionPath('consumption')));
+                batch.set(consumptionRef, {
+                    ...logData,
+                    consumptionDate: serverTimestamp() // Use server time
+                });
+                
+                // 2b. Update product stock
+                const newStock = product.stock - logData.quantity;
+                batch.update(productRef, {
+                    stock: newStock
+                });
+                
+                // 3. Commit batch
+                await batch.commit();
+                
+                showToast("Consumption logged!");
+                return true;
+
+            } catch (error)
+            {
+                console.error("Error logging consumption: ", error);
+                showToast(`Error: ${error.message}`, true);
+                return false;
+            }
+        }
+
+        // --- IMPORT FUNCTIONS ---
+        
+        /**
+         * Parses a CSV file
+         * @param {File} file - The file from the input
+         * @returns {Promise<object[]>} - A promise that resolves with the parsed data rows
+         */
+        function parseCSV(file) {
+            return new Promise((resolve, reject) => {
+                if (!file) {
+                    reject(new Error("No file selected."));
+                    return;
+                }
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (results) => {
+                        if (results.errors.length > 0) {
+                            console.error("CSV Parsing Errors: ", results.errors);
+                            reject(new Error("Error parsing CSV file."));
+                        } else {
+                            resolve(results.data);
+                        }
+                    },
+                    error: (error) => {
+                        reject(error);
+                    }
+                });
+            });
+        }
+        
+        /**
+         * Imports products from "Inventory.csv"
+         */
+        async function importInventory() {
+            const file = document.getElementById('import-inventory').files[0];
+            try {
+                showToast("Importing products...");
+                const data = await parseCSV(file);
+                
+                const batch = writeBatch(db);
+                
+                for (const row of data) {
+                    const productName = row['Product Name'];
+                    if (!productName) continue; // Skip rows without a name
+
+                    // Check if product already exists (case-insensitive)
+                    const existingProduct = getProductByName(productName);
+                    
+                    if (existingProduct) {
+                        // Product exists, update it
+                        const productRef = doc(db, getPrivateCollectionPath('products'), existingProduct.id);
+                        batch.update(productRef, {
+                            type: row['Type'] || 'Other',
+                            flavor: row['Flavor/Detail'] || '',
+                            stock: parseFloat(row['Current Stock']) || 0,
+                            avgCost: parseFloat(row['Avg Cost Per Item (SEK)']) || 0
+                        });
+                    } else {
+                        // New product, add it
+                        const productRef = doc(collection(db, getPrivateCollectionPath('products')));
+                        batch.set(productRef, {
+                            name: productName,
+                            type: row['Type'] || 'Other',
+                            flavor: row['Flavor/Detail'] || '',
+                            stock: parseFloat(row['Current Stock']) || 0,
+                            avgCost: parseFloat(row['Avg Cost Per Item (SEK)']) || 0
+                        });
+                    }
+                }
+                
+                await batch.commit();
+                showToast(`Successfully imported/updated ${data.length} products!`, false);
+
+            } catch (error) {
+                console.error("Error importing inventory: ", error);
+                showToast(`Import error: ${error.message}`, true);
+            }
+        }
+        
+        /**
+         * Imports purchases from "Purchase Log.csv"
+         */
+        async function importPurchases() {
+            const file = document.getElementById('import-purchases').files[0];
+            try {
+                showToast("Importing purchases...");
+                const data = await parseCSV(file);
+                
+                const batch = writeBatch(db);
+                let count = 0;
+                
+                for (const row of data) {
+                    const productName = row['Product Name'];
+                    const purchaseDateStr = row['Purchase Date'];
+                    const quantity = parseFloat(row['Quantity']);
+                    const pricePerItem = parseFloat(row['Price Per Item (SEK)']);
+                    
+                    if (!productName || !purchaseDateStr || isNaN(quantity) || isNaN(pricePerItem)) {
+                        console.warn("Skipping bad purchase row: ", row);
+                        continue;
+                    }
+
+                    // Find product ID. This relies on products being loaded/imported first!
+                    const product = getProductByName(productName);
+                    if (!product) {
+                        console.warn(`Skipping purchase for unknown product: ${productName}`);
+                        continue;
+                    }
+                    
+                    const purchaseDate = new Date(purchaseDateStr);
+                    if (isNaN(purchaseDate.getTime())) {
+                        console.warn("Skipping purchase with invalid date: ", row);
+                        continue;
+                    }
+
+                    const purchaseRef = doc(collection(db, getPrivateCollectionPath('purchases')));
+                    batch.set(purchaseRef, {
+                        productId: product.id,
+                        purchaseDate: Timestamp.fromDate(purchaseDate),
+                        quantity: quantity,
+                        pricePerItem: pricePerItem,
+                        totalCost: quantity * pricePerItem
+                    });
+                    count++;
+                }
+                
+                await batch.commit();
+                showToast(`Successfully imported ${count} purchases!`, false);
+                
+            } catch (error) {
+                console.error("Error importing purchases: ", error);
+                showToast(`Import error: ${error.message}`, true);
+            }
+        }
+        
+        /**
+         * Imports consumption from "Consumption.csv"
+         */
+        async function importConsumption() {
+            const file = document.getElementById('import-consumption').files[0];
+            try {
+                showToast("Importing consumption...");
+                const data = await parseCSV(file);
+                
+                const batch = writeBatch(db);
+                let count = 0;
+                
+                for (const row of data) {
+                    const productName = row['Product'];
+                    const dateStr = row['Date'];
+                    const timeStr = row['Time'];
+                    const quantity = parseFloat(row['Quantity']);
+
+                    if (!productName || !dateStr || isNaN(quantity)) {
+                        console.warn("Skipping bad consumption row: ", row);
+                        continue;
+                    }
+                    
+                    // Find product ID
+                    const product = getProductByName(productName);
+                    if (!product) {
+                        console.warn(`Skipping consumption for unknown product: ${productName}`);
+                        continue;
+                    }
+                    
+                    // Combine date and time
+                    let consumptionDate;
+                    if (timeStr) {
+                        consumptionDate = new Date(`${dateStr}T${timeStr}`);
+                    } else {
+                        consumptionDate = new Date(dateStr);
+                    }
+                    
+                    if (isNaN(consumptionDate.getTime())) {
+                        console.warn("Skipping consumption with invalid date/time: ", row);
+                        continue;
+                    }
+
+                    const consumptionRef = doc(collection(db, getPrivateCollectionPath('consumption')));
+                    batch.set(consumptionRef, {
+                        productId: product.id,
+                        consumptionDate: Timestamp.fromDate(consumptionDate),
+                        quantity: quantity
+                    });
+                    count++;
+                }
+                
+                await batch.commit();
+                showToast(`Successfully imported ${count} consumption logs!`, false);
+                
+            } catch (error) {
+                console.error("Error importing consumption: ", error);
+                showToast(`Import error: ${error.message}`, true);
+            }
+        }
+
+        // --- EVENT LISTENERS ---
+        
+        /**
+         * Attaches all primary event listeners
+         */
+        function attachListeners() {
+            // Navigation
+            document.querySelector('nav').addEventListener('click', (e) => {
+                const navButton = e.target.closest('.nav-button');
+                if (navButton) {
+                    navigateTo(navButton.dataset.page);
+                }
+            });
+
+            // Modals
+            document.getElementById('add-product-button').addEventListener('click', () => openModal('add-product-modal'));
+            document.getElementById('add-purchase-button').addEventListener('click', () => openModal('add-purchase-modal'));
+            
+            document.querySelectorAll('.modal-close').forEach(btn => {
+                btn.addEventListener('click', (e) => closeModal(e.target.dataset.modal));
+            });
+            window.addEventListener('click', (e) => {
+                if (e.target.classList.contains('modal')) {
+                    closeModal(e.target.id);
+                }
+            });
+            
+            // Forms
+            document.getElementById('add-product-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const success = await addProduct({
+                    name: document.getElementById('product-name').value,
+                    type: document.getElementById('product-type').value,
+                    flavor: document.getElementById('product-flavor').value,
+                    stock: parseFloat(document.getElementById('product-stock').value),
+                    avgCost: parseFloat(document.getElementById('product-cost').value)
+                });
+                if (success) {
+                    e.target.reset();
+                    closeModal('add-product-modal');
+                }
+            });
+            
+            document.getElementById('add-purchase-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const success = await addPurchase({
+                    productId: document.getElementById('purchase-product').value,
+                    purchaseDate: document.getElementById('purchase-date').value, // Will be converted
+                    quantity: parseFloat(document.getElementById('purchase-quantity').value),
+                    pricePerItem: parseFloat(document.getElementById('purchase-price').value)
+                });
+                if (success) {
+                    e.target.reset();
+                    closeModal('add-purchase-modal');
+                }
+            });
+            
+            document.getElementById('quick-log-button').addEventListener('click', async () => {
+                const productId = document.getElementById('quick-log-product').value;
+                const quantity = parseFloat(document.getElementById('quick-log-quantity').value);
+                
+                if (!productId || isNaN(quantity) || quantity <= 0) {
+                    showToast("Please select a product and valid quantity.", true);
+                    return;
+                }
+                
+                const success = await logConsumption({ productId, quantity });
+                if (success) {
+                    document.getElementById('quick-log-product').value = "";
+                    document.getElementById('quick-log-quantity').value = "1";
+                }
+            });
+            
+            // Settings
+            document.getElementById('save-settings-button').addEventListener('click', saveSettings);
+            
+            // Import Buttons
+            document.getElementById('import-inventory-button').addEventListener('click', importInventory);
+            document.getElementById('import-purchases-button').addEventListener('click', importPurchases);
+            document.getElementById('import-consumption-button').addEventListener('click', importConsumption);
+        }
+        
+        /**
+         * Attaches all Firestore snapshot listeners
+         */
+        function attachFirestoreListeners() {
+            // Detach old listeners
+            productsUnsubscribe();
+            purchasesUnsubscribe();
+            consumptionUnsubscribe();
+            settingsUnsubscribe();
+            
+            // --- Settings Listener ---
+            const settingsRef = doc(db, getPrivateCollectionPath('settings'), 'userSettings');
+            settingsUnsubscribe = onSnapshot(settingsRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    settings = docSnap.data();
+                } else {
+                    // No settings? Create default.
+                    setDoc(settingsRef, settings);
+                }
+                renderSettings();
+                renderDashboard();
+            }, (error) => console.error("Settings listener error: ", error));
+            
+            // --- Products Listener ---
+            const productsQuery = query(collection(db, getPrivateCollectionPath('products')));
+            productsUnsubscribe = onSnapshot(productsQuery, (querySnapshot) => {
+                products = [];
+                querySnapshot.forEach((doc) => {
+                    products.push({ id: doc.id, ...doc.data() });
+                });
+                updateProductSelects();
+                renderInventory();
+                renderDashboard(); // Consumption stats depend on product type
+            }, (error) => console.error("Products listener error: ", error));
+            
+            // --- Purchases Listener ---
+            const purchasesQuery = query(collection(db, getPrivateCollectionPath('purchases')));
+            purchasesUnsubscribe = onSnapshot(purchasesQuery, (querySnapshot) => {
+                purchases = [];
+                querySnapshot.forEach((doc) => {
+                    purchases.push({ id: doc.id, ...doc.data() });
+                });
+                renderPurchaseLog();
+                renderDashboard(); // Financials depend on purchases
+            }, (error) => console.error("Purchases listener error: ", error));
+            
+            // --- Consumption Listener ---
+            const consumptionQuery = query(collection(db, getPrivateCollectionPath('consumption')));
+            consumptionUnsubscribe = onSnapshot(consumptionQuery, (querySnapshot) => {
+                consumptions = [];
+                querySnapshot.forEach((doc) => {
+                    consumptions.push({ id: doc.id, ...doc.data() });
+                });
+                renderDashboard(); // Consumption stats depend on logs
+            }, (error) => console.error("Consumption listener error: ", error));
+        }
+
+        // --- PWA SERVICE WORKER ---
+        function registerServiceWorker() {
+            if ('serviceWorker' in navigator) {
+                // We create the service worker script as a string
+                const swCode = `
+                    const CACHE_NAME = 'smoketrackr-cache-v1';
+                    const URLS_TO_CACHE = [
+                        './smoketrackr.html', // Cache this file itself
+                    ];
+
+                    self.addEventListener('install', event => {
+                        event.waitUntil(
+                            caches.open(CACHE_NAME)
+                                .then(cache => {
+                                    console.log('Opened cache');
+                                    return cache.addAll(URLS_TO_CACHE);
+                                })
+                        );
+                    });
+
+                    self.addEventListener('fetch', event => {
+                        event.respondWith(
+                            caches.match(event.request)
+                                .then(response => {
+                                    // Cache hit - return response
+                                    if (response) {
+                                        return response;
+                                    }
+                                    // Not in cache - fetch from network
+                                    return fetch(event.request);
+                                }
+                            )
+                        );
+                    });
+
+                    self.addEventListener('activate', event => {
+                        const cacheWhitelist = [CACHE_NAME];
+                        event.waitUntil(
+                            caches.keys().then(cacheNames => {
+                                return Promise.all(
+                                    cacheNames.map(cacheName => {
+                                        if (cacheWhitelist.indexOf(cacheName) === -1) {
+                                            return caches.delete(cacheName);
+                                        }
+                                    })
+                                );
+                            })
+                        );
+                    });
+                `;
+                
+                // Create a Blob from the string
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                // Create a URL for the Blob
+                const swUrl = URL.createObjectURL(swBlob);
+
+                // Register the service worker using the Blob URL
+                navigator.serviceWorker.register(swUrl)
+                    .then(registration => {
+                        console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                    })
+                    .catch(error => {
+                        console.log('ServiceWorker registration failed: ', error);
+                    });
+            }
+        }
+
+        // --- INITIALIZATION ---
+        async function initialize() {
+            if (!firebaseConfig.apiKey) {
+                showToast("Firebase config is missing. App will not work.", true);
+                return;
+            }
+
+            try {
+                // Initialize Firebase
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                setLogLevel('Debug'); // For development
+
+                // Sign in
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // Listen for auth state changes
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("User signed in with UID:", userId);
+                        document.getElementById('user-id').value = userId;
+                        // User is signed in, attach data listeners
+                        attachFirestoreListeners();
+                    } else {
+                        console.log("User is signed out.");
+                        // Detach listeners if user signs out
+                        productsUnsubscribe();
+                        purchasesUnsubscribe();
+                        consumptionUnsubscribe();
+                        settingsUnsubscribe();
+                    }
+                });
+
+                // Set up UI
+                lucide.createIcons();
+                attachListeners();
+                navigateTo('dashboard'); // Start on dashboard
+                
+                // Register PWA service worker
+                registerServiceWorker();
+
+            } catch (error) {
+                console.error("Initialization failed:", error);
+                showToast(`Initialization failed: ${error.message}`, true);
+            }
+        }
+        
+        // Start the app
+        initialize();
+
+    </script>
+</body>
+</html>
